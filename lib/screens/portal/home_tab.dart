@@ -664,7 +664,7 @@ class _QuickActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFFAFAFA),
+      color: AppColors.cardBackground,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,

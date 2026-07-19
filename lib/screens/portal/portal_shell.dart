@@ -31,6 +31,7 @@ class _PortalShellState extends State<PortalShell> {
   String _userId = '';
   int _unreadNotifications = 0;
   int _refreshToken = 0;
+  bool _sidebarOpen = true;
   StreamSubscription<SocketEvent>? _socketSub;
   StreamSubscription<int>? _pollSub;
 
@@ -81,7 +82,6 @@ class _PortalShellState extends State<PortalShell> {
 
   void _onSocketEvent(SocketEvent event) {
     if (!mounted) return;
-
     _refreshAll();
 
     final snackText = switch (event.name) {
@@ -130,6 +130,10 @@ class _PortalShellState extends State<PortalShell> {
     if (mounted) setState(() => _unreadNotifications = count);
   }
 
+  void _toggleSidebar() {
+    setState(() => _sidebarOpen = !_sidebarOpen);
+  }
+
   @override
   void dispose() {
     _socketSub?.cancel();
@@ -172,86 +176,219 @@ class _PortalShellState extends State<PortalShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F5F8),
-      body: Row(
+      backgroundColor: AppColors.background,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth >= 1100;
+          final isCompact = constraints.maxWidth < 900;
+
+              if (isCompact) {
+            return Stack(
+              children: [
+                _buildMainContent(isCompact),
+                if (_sidebarOpen)
+                  Positioned.fill(
+                    child: _CompactSidebarOverlay(
+                      selected: _section,
+                      onSelect: (s) {
+                        setState(() => _section = s);
+                        _toggleSidebar();
+                      },
+                      orgName: _orgName,
+                      unreadNotifications: _unreadNotifications,
+                      onLogout: _handleLogout,
+                      onClose: _toggleSidebar,
+                    ),
+                  ),
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                curve: Curves.easeOutCubic,
+                width: _sidebarOpen ? 248 : 0,
+                child: _sidebarOpen
+                    ? PortalSidebar(
+                        selected: _section,
+                        onSelect: (s) {
+                          setState(() => _section = s);
+                          if (!isWide) _toggleSidebar();
+                        },
+                        orgName: _orgName,
+                        unreadNotifications: _unreadNotifications,
+                        onLogout: _handleLogout,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              Expanded(child: _buildMainContent(isCompact)),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildMainContent(bool isCompact) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(4, 12, isCompact ? 4 : 12, 12),
+      child: Column(
         children: [
-          PortalSidebar(
-            selected: _section,
-            onSelect: (s) => setState(() => _section = s),
-            orgName: _orgName,
-            unreadNotifications: _unreadNotifications,
-            onLogout: _handleLogout,
+          _buildTopBar(isCompact),
+          const SizedBox(height: 12),
+          Expanded(child: _buildContent()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTopBar(bool isCompact) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: isCompact ? 16 : 24,
+        vertical: isCompact ? 10 : 14,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 24,
+            spreadRadius: -4,
+            offset: const Offset(0, 8),
           ),
+        ],
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: _toggleSidebar,
+            icon: Icon(
+              _sidebarOpen ? Icons.menu_open_rounded : Icons.menu_rounded,
+              size: 20,
+            ),
+            style: IconButton.styleFrom(
+              foregroundColor: AppColors.textSecondary,
+              backgroundColor: Colors.white.withValues(alpha: 0.04),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
           Expanded(
-            child: Column(
+            child: Text(
+              PortalSidebar.items
+                  .firstWhere((i) => i.section == _section)
+                  .label,
+              style: TextStyle(
+                fontSize: isCompact ? 18 : 20,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+                letterSpacing: -0.3,
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: SocketService.instance.isConnected
+                    ? [AppColors.success.withValues(alpha: 0.15), AppColors.success.withValues(alpha: 0.05)]
+                    : [AppColors.error.withValues(alpha: 0.15), AppColors.error.withValues(alpha: 0.05)],
+              ),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: (SocketService.instance.isConnected
+                        ? AppColors.success
+                        : AppColors.error)
+                    .withValues(alpha: 0.2),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 28,
-                    vertical: 18,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE))),
-                  ),
-                  child: Row(
-                    children: [
-                      Text(
-                        PortalSidebar.items
-                            .firstWhere((i) => i.section == _section)
-                            .label,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: SocketService.instance.isConnected
-                              ? AppColors.success.withValues(alpha: 0.1)
-                              : AppColors.error.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.circle,
-                              size: 8,
-                              color: SocketService.instance.isConnected
-                                  ? AppColors.success
-                                  : AppColors.error,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              SocketService.instance.isConnected
-                                  ? 'Live'
-                                  : 'Offline',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: SocketService.instance.isConnected
-                                    ? AppColors.success
-                                    : AppColors.error,
-                              ),
-                            ),
-                          ],
-                        ),
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: SocketService.instance.isConnected
+                        ? AppColors.success
+                        : AppColors.error,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: (SocketService.instance.isConnected
+                                ? AppColors.success
+                                : AppColors.error)
+                            .withValues(alpha: 0.6),
+                        blurRadius: 6,
                       ),
                     ],
                   ),
                 ),
-                Expanded(child: _buildContent()),
+                const SizedBox(width: 7),
+                Text(
+                  SocketService.instance.isConnected ? 'Live' : 'Offline',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: SocketService.instance.isConnected
+                        ? AppColors.success
+                        : AppColors.error,
+                  ),
+                ),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CompactSidebarOverlay extends StatelessWidget {
+  const _CompactSidebarOverlay({
+    required this.selected,
+    required this.onSelect,
+    required this.orgName,
+    required this.unreadNotifications,
+    required this.onLogout,
+    required this.onClose,
+  });
+
+  final PortalSection selected;
+  final ValueChanged<PortalSection> onSelect;
+  final String orgName;
+  final int unreadNotifications;
+  final VoidCallback onLogout;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 260,
+          child: PortalSidebar(
+            selected: selected,
+            onSelect: onSelect,
+            orgName: orgName,
+            unreadNotifications: unreadNotifications,
+            onLogout: onLogout,
+          ),
+        ),
+        Expanded(
+          child: GestureDetector(
+            onTap: onClose,
+            child: Container(color: Colors.black.withValues(alpha: 0.4)),
+          ),
+        ),
+      ],
     );
   }
 }

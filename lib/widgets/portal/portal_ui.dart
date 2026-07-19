@@ -19,9 +19,9 @@ class PortalCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final card = Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.cardBackground,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFEEEEEE)),
+        border: Border.all(color: AppColors.background),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
@@ -125,9 +125,9 @@ class PortalToolbar extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.cardBackground,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFEEEEEE)),
+        border: Border.all(color: AppColors.background),
       ),
       child: Row(
         children: [
@@ -294,7 +294,7 @@ ButtonStyle portalPrimaryButtonStyle() => ElevatedButton.styleFrom(
 
 ButtonStyle portalOutlinedButtonStyle() => OutlinedButton.styleFrom(
       foregroundColor: AppColors.textPrimary,
-      side: const BorderSide(color: Color(0xFFE5E5E5)),
+      side: const BorderSide(color: AppColors.background),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'constants/app_theme.dart';
+import 'constants/app_colors.dart';
 import 'screens/login_screen.dart';
 import 'screens/portal/portal_shell.dart';
 
@@ -54,11 +55,11 @@ class _AuthGateState extends State<AuthGate> {
   Widget build(BuildContext context) {
     if (_isChecking) {
       return const Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.background,
         body: Center(
           child: CircularProgressIndicator(
             strokeWidth: 2,
-            color: Color(0xFFD11B31),
+            color: AppColors.primary,
           ),
         ),
       );

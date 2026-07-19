@@ -15,7 +15,6 @@ class BookingsTab extends StatefulWidget {
 class _BookingsTabState extends State<BookingsTab> {
   bool _loading = true;
   List<Map<String, dynamic>> _bookings = [];
-
   String _resolvedUserId = '';
 
   @override
@@ -44,10 +43,48 @@ class _BookingsTabState extends State<BookingsTab> {
     }
   }
 
-  Future<void> _approve(int requestId) async {
+  Future<bool> _confirmAction(String action, String name) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.cardBackground,
+        title: Text('$action Booking'),
+        content: Text('Are you sure you want to $action the booking request from $name?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: action == 'approve'
+                  ? AppColors.success
+                  : AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            child: Text(action == 'approve' ? 'Approve' : 'Reject'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _approve(int requestId, String name) async {
+    final confirmed = await _confirmAction('approve', name);
+    if (!confirmed) return;
     try {
       await ApiConfig.approveBooking(requestId);
       await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Booking approved successfully'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -57,10 +94,20 @@ class _BookingsTabState extends State<BookingsTab> {
     }
   }
 
-  Future<void> _reject(int requestId) async {
+  Future<void> _reject(int requestId, String name) async {
+    final confirmed = await _confirmAction('reject', name);
+    if (!confirmed) return;
     try {
       await ApiConfig.rejectBooking(requestId);
       await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Booking rejected'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -179,14 +226,32 @@ class _BookingsTabState extends State<BookingsTab> {
                                     requestId != null) ...[
                                   const SizedBox(width: 12),
                                   OutlinedButton(
-                                    onPressed: () => _reject(requestId),
-                                    style: portalOutlinedButtonStyle(),
+                                    onPressed: () =>
+                                        _reject(requestId, name),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.error,
+                                      side: BorderSide(
+                                          color: AppColors.error
+                                              .withValues(alpha: 0.4)),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(8),
+                                      ),
+                                    ),
                                     child: const Text('Reject'),
                                   ),
                                   const SizedBox(width: 8),
                                   ElevatedButton(
-                                    onPressed: () => _approve(requestId),
-                                    style: portalPrimaryButtonStyle(),
+                                    onPressed: () =>
+                                        _approve(requestId, name),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: AppColors.success,
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(8),
+                                      ),
+                                    ),
                                     child: const Text('Approve'),
                                   ),
                                 ],

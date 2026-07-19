@@ -291,7 +291,7 @@ class _LocationPickerDialogState extends State<LocationPickerDialog> {
                         hintText: 'Search city, area, or address',
                         prefixIcon: const Icon(Icons.search_rounded, size: 20),
                         filled: true,
-                        fillColor: const Color(0xFFFAFAFA),
+                        fillColor: AppColors.inputBackground,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 14,
                           vertical: 12,

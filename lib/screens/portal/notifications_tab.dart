@@ -52,12 +52,37 @@ class _NotificationsTabState extends State<NotificationsTab> {
     } catch (_) {}
   }
 
+  Future<void> _markAllRead() async {
+    final unread = _items.where((n) => n['isRead'] != true).toList();
+    if (unread.isEmpty) return;
+    for (final item in unread) {
+      final id = '${item['id'] ?? item['NotificationId']}';
+      try {
+        await ApiConfig.markNotificationRead(id);
+      } catch (_) {}
+    }
+    await _load();
+  }
+
   Future<void> _delete(Map<String, dynamic> item) async {
     final id = '${item['NotificationId'] ?? item['id']}';
     try {
       await ApiConfig.deleteNotification(id);
       await _load();
     } catch (_) {}
+  }
+
+  String _formatTime(String? raw) {
+    if (raw == null || raw.isEmpty) return '';
+    final dt = DateTime.tryParse(raw);
+    if (dt == null) return '';
+    final now = DateTime.now();
+    final diff = now.difference(dt);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    if (diff.inDays < 7) return '${diff.inDays}d ago';
+    return '${dt.month}/${dt.day}/${dt.year}';
   }
 
   @override
@@ -67,12 +92,32 @@ class _NotificationsTabState extends State<NotificationsTab> {
       child: Column(
         children: [
           PortalToolbar(
-            leading: _StatPill(
-              label: 'Unread',
-              value: '$_unreadCount',
-              color: AppColors.primary,
+            leading: Row(
+              children: [
+                _StatPill(
+                  label: 'Unread',
+                  value: '$_unreadCount',
+                  color: AppColors.primary,
+                ),
+                const SizedBox(width: 10),
+                _StatPill(
+                  label: 'Total',
+                  value: '${_items.length}',
+                  color: AppColors.textSecondary,
+                ),
+              ],
             ),
             actions: [
+              if (_unreadCount > 0)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: OutlinedButton.icon(
+                    onPressed: _markAllRead,
+                    style: portalOutlinedButtonStyle(),
+                    icon: const Icon(Icons.done_all_rounded, size: 18),
+                    label: const Text('Mark all read'),
+                  ),
+                ),
               OutlinedButton.icon(
                 onPressed: _load,
                 style: portalOutlinedButtonStyle(),
@@ -93,16 +138,18 @@ class _NotificationsTabState extends State<NotificationsTab> {
                       )
                     : ListView.separated(
                         itemCount: _items.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final item = _items[index];
                           final read = item['isRead'] == true;
                           final title = item['title'] ?? 'Notification';
                           final message = item['message'] ?? '';
+                          final time = _formatTime(
+                            item['createdAt']?.toString() ?? item['CreatedAt']?.toString(),
+                          );
 
                           return PortalCard(
-                            accentColor:
-                                read ? null : AppColors.primary,
+                            accentColor: read ? null : AppColors.primary,
                             onTap: read ? null : () => _markRead(item),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -133,37 +180,65 @@ class _NotificationsTabState extends State<NotificationsTab> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        title,
-                                        style: TextStyle(
-                                          fontWeight: read
-                                              ? FontWeight.w500
-                                              : FontWeight.w700,
-                                          fontSize: 15,
-                                        ),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              title,
+                                              style: TextStyle(
+                                                fontWeight: read
+                                                    ? FontWeight.w500
+                                                    : FontWeight.w700,
+                                                fontSize: 15,
+                                              ),
+                                            ),
+                                          ),
+                                          if (time.isNotEmpty)
+                                            Text(
+                                              time,
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                color: AppColors.textSecondary
+                                                    .withValues(alpha: 0.7),
+                                              ),
+                                            ),
+                                        ],
                                       ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        message,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: AppColors.textSecondary
-                                              .withValues(alpha: 0.9),
+                                      if (message.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          message,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: AppColors.textSecondary
+                                                .withValues(alpha: 0.9),
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ],
                                   ),
                                 ),
                                 if (!read)
                                   TextButton(
                                     onPressed: () => _markRead(item),
-                                    child: const Text('Mark read'),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: AppColors.primary,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8),
+                                      minimumSize: const Size(0, 32),
+                                    ),
+                                    child: const Text('Mark read',
+                                        style: TextStyle(fontSize: 12)),
                                   ),
                                 IconButton(
                                   onPressed: () => _delete(item),
                                   icon: const Icon(
                                     Icons.delete_outline,
                                     size: 18,
+                                  ),
+                                  style: IconButton.styleFrom(
+                                    foregroundColor: AppColors.error
+                                        .withValues(alpha: 0.7),
                                   ),
                                 ),
                               ],

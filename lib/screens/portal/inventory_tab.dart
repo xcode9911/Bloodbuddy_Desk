@@ -448,7 +448,7 @@ class _IconAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFF5F5F5),
+      color: AppColors.cardBackground,
       borderRadius: BorderRadius.circular(8),
       child: InkWell(
         onTap: onPressed,

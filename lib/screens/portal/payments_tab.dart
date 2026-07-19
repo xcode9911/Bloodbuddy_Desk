@@ -36,6 +36,26 @@ class _PaymentsTabState extends State<PaymentsTab> {
     }
   }
 
+  double get _totalRevenue {
+    double total = 0;
+    for (final p in _payments) {
+      final amt = num.tryParse('${p['amount'] ?? p['Amount'] ?? 0}');
+      if (amt != null) total += amt.toDouble();
+    }
+    return total;
+  }
+
+  String _formatDate(String? raw) {
+    if (raw == null || raw.isEmpty) return '';
+    final dt = DateTime.tryParse(raw);
+    if (dt == null) return raw;
+    final months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+    ];
+    return '${months[dt.month - 1]} ${dt.day}, ${dt.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -43,10 +63,20 @@ class _PaymentsTabState extends State<PaymentsTab> {
       child: Column(
         children: [
           PortalToolbar(
-            leading: _StatPill(
-              label: 'Total payments',
-              value: '${_payments.length}',
-              color: AppColors.success,
+            leading: Row(
+              children: [
+                _StatPill(
+                  label: 'Total payments',
+                  value: '${_payments.length}',
+                  color: AppColors.success,
+                ),
+                const SizedBox(width: 10),
+                _StatPill(
+                  label: 'Revenue',
+                  value: 'Rs. ${_totalRevenue.toStringAsFixed(0)}',
+                  color: AppColors.primary,
+                ),
+              ],
             ),
             actions: [
               OutlinedButton.icon(
@@ -76,23 +106,44 @@ class _PaymentsTabState extends State<PaymentsTab> {
                           final provider =
                               p['provider'] ?? p['paymentProvider'] ?? '-';
                           final txn = p['transactionId'] ?? p['txnId'] ?? '';
-                          final date = p['createdAt'] ?? p['date'] ?? '';
+                          final date = _formatDate(
+                            p['createdAt']?.toString() ??
+                                p['date']?.toString() ??
+                                p['PaymentDate']?.toString(),
+                          );
+                          final status = (p['status'] ?? p['Status'] ?? 'confirmed')
+                              .toString()
+                              .toLowerCase();
 
                           return PortalCard(
-                            accentColor: AppColors.success,
+                            accentColor: status == 'paid' || status == 'confirmed'
+                                ? AppColors.success
+                                : status == 'failed'
+                                    ? AppColors.error
+                                    : AppColors.textSecondary,
                             child: Row(
                               children: [
                                 Container(
                                   width: 48,
                                   height: 48,
                                   decoration: BoxDecoration(
-                                    color: AppColors.success
+                                    color: (status == 'paid' || status == 'confirmed'
+                                            ? AppColors.success
+                                            : status == 'failed'
+                                                ? AppColors.error
+                                                : AppColors.textSecondary)
                                         .withValues(alpha: 0.1),
                                     borderRadius: BorderRadius.circular(12),
                                   ),
-                                  child: const Icon(
-                                    Icons.payments_outlined,
-                                    color: AppColors.success,
+                                  child: Icon(
+                                    status == 'failed'
+                                        ? Icons.cancel_outlined
+                                        : Icons.payments_outlined,
+                                    color: status == 'paid' || status == 'confirmed'
+                                        ? AppColors.success
+                                        : status == 'failed'
+                                            ? AppColors.error
+                                            : AppColors.textSecondary,
                                   ),
                                 ),
                                 const SizedBox(width: 16),
@@ -110,16 +161,16 @@ class _PaymentsTabState extends State<PaymentsTab> {
                                       ),
                                       const SizedBox(height: 4),
                                       Text(
-                                        '$provider · $txn',
+                                        '$provider${txn.isNotEmpty ? ' · $txn' : ''}',
                                         style: TextStyle(
                                           fontSize: 13,
                                           color: AppColors.textSecondary
                                               .withValues(alpha: 0.9),
                                         ),
                                       ),
-                                      if ('$date'.isNotEmpty)
+                                      if (date.isNotEmpty)
                                         Text(
-                                          '$date',
+                                          date,
                                           style: TextStyle(
                                             fontSize: 11,
                                             color: AppColors.textSecondary
@@ -129,7 +180,7 @@ class _PaymentsTabState extends State<PaymentsTab> {
                                     ],
                                   ),
                                 ),
-                                const PortalStatusBadge(status: 'confirmed'),
+                                PortalStatusBadge(status: status),
                               ],
                             ),
                           );

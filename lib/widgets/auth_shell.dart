@@ -38,7 +38,7 @@ class AuthShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.background,
       body: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth < 900) {
@@ -57,7 +57,7 @@ class AuthShell extends StatelessWidget {
               ),
               Expanded(
                 child: ColoredBox(
-                  color: Colors.white,
+                  color: AppColors.background,
                   child: SafeArea(
                     child: illustration != null
                         ? SingleChildScrollView(
@@ -108,7 +108,7 @@ class AuthShell extends StatelessWidget {
     final illustration = _rightIllustration;
 
     return ColoredBox(
-      color: Colors.white,
+      color: AppColors.background,
       child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
@@ -531,7 +531,10 @@ class _CompactBrandingHeader extends StatelessWidget {
           _BrandingBody(branding: branding),
           if (showSlider) ...[
             const SizedBox(height: 24),
-            const _AuthSlideCarousel(),
+            const SizedBox(
+              height: 200,
+              child: _AuthSlideCarousel(),
+            ),
           ],
         ],
       ),
@@ -676,7 +679,7 @@ class AuthTextField extends StatelessWidget {
             hintText: hintText,
             counterText: '',
             filled: true,
-            fillColor: const Color(0xFFFAFAFA),
+            fillColor: AppColors.inputBackground,
             prefixIcon: prefixIcon != null
                 ? Icon(
                     prefixIcon,

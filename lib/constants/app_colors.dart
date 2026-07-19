@@ -1,29 +1,30 @@
 import 'package:flutter/material.dart';
+import 'web_theme.dart';
 
 class AppColors {
-  // Primary red from frontend
-  static const Color primary = Color(0xFFD11B31);
-  static const Color primaryDark = Color(0xFFAA1527);
-  static const Color primaryLight = Color(0xFFE8475A);
+  // Primary colors
+  static const Color primary = WebTheme.primary;
+  static const Color primaryDark = WebTheme.primaryDark;
+  static const Color primaryLight = WebTheme.primaryLight;
 
   // Backgrounds
-  static const Color background = Color(0xFFFAFAFA);
-  static const Color cardBackground = Color(0xFFFFFFFF);
-  static const Color inputBackground = Color(0xFFFEE2E2);
+  static const Color background = WebTheme.background;
+  static const Color cardBackground = WebTheme.card;
+  static const Color inputBackground = WebTheme.inputBackground;
 
   // Text
-  static const Color textPrimary = Color(0xFF1A1A2E);
-  static const Color textSecondary = Color(0xFF6B7280);
-  static const Color textHint = Color(0xFF9B7B7F);
+  static const Color textPrimary = WebTheme.foreground;
+  static const Color textSecondary = WebTheme.mutedForeground;
+  static const Color textHint = WebTheme.mutedForeground;
 
   // Decorative
-  static const Color decorativeBlob1 = Color(0xFFD11B31);
-  static const Color decorativeBlob2 = Color(0xFFE8475A);
-  static const Color decorativeBorder = Color(0xFFBF1628);
+  static const Color decorativeBlob1 = WebTheme.primary;
+  static const Color decorativeBlob2 = WebTheme.primaryLight;
+  static const Color decorativeBorder = WebTheme.primaryDark;
 
   // Status
-  static const Color error = Color(0xFFDC2626);
-  static const Color success = Color(0xFF16A34A);
+  static const Color error = WebTheme.error;
+  static const Color success = WebTheme.success;
 
   // Shadows
   static const Color shadow = Color(0x1A000000);

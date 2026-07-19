@@ -171,7 +171,7 @@ class _ChatTabState extends State<ChatTab> {
                               decoration: BoxDecoration(
                                 color: isMine
                                     ? AppColors.primary
-                                    : const Color(0xFFF3F4F6),
+                                    : AppColors.cardBackground,
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
