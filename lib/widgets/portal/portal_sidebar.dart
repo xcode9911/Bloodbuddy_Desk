@@ -34,14 +34,14 @@ class PortalSidebar extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.orgName,
-    required this.unreadNotifications,
+    required this.sectionCounts,
     required this.onLogout,
   });
 
   final PortalSection selected;
   final ValueChanged<PortalSection> onSelect;
   final String orgName;
-  final int unreadNotifications;
+  final Map<PortalSection, int> sectionCounts;
   final VoidCallback onLogout;
 
   static const items = [
@@ -111,18 +111,7 @@ class PortalSidebar extends StatelessWidget {
             height: 40,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.primary, AppColors.primaryDark],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.4),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
+              color: Colors.white,
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
@@ -167,8 +156,8 @@ class PortalSidebar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 12, 10, 12),
       children: items.map((item) {
         final isSelected = item.section == selected;
-        final showBadge = item.section == PortalSection.notifications &&
-            unreadNotifications > 0;
+        final count = sectionCounts[item.section] ?? 0;
+        final showBadge = count > 0;
 
         return Padding(
           padding: const EdgeInsets.only(bottom: 2),
@@ -176,7 +165,7 @@ class PortalSidebar extends StatelessWidget {
             item: item,
             isSelected: isSelected,
             showBadge: showBadge,
-            unreadCount: unreadNotifications,
+            unreadCount: count,
             onTap: () => onSelect(item.section),
           ),
         );

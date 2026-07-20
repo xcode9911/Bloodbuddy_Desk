@@ -73,6 +73,9 @@ class ResponseNormalizer {
   }
 
   static Map<String, dynamic> normalizePayment(Map<String, dynamic> raw) {
+    final user = asMap(raw['user']);
+    final payer = asMap(raw['payer']);
+    final donor = asMap(raw['donor']);
     return {
       ...raw,
       'amount': raw['Amount'] ?? raw['amount'] ?? 0,
@@ -82,6 +85,19 @@ class ResponseNormalizer {
           raw['TransactionId'] ?? raw['transactionId'] ?? raw['txnId'] ?? '',
       'createdAt': raw['PaymentDate'] ?? raw['createdAt'] ?? raw['date'],
       'status': str(raw['Status'] ?? raw['status'], 'completed'),
+      'payerName': user['FullName'] ??
+          user['fullName'] ??
+          payer['FullName'] ??
+          payer['fullName'] ??
+          donor['FullName'] ??
+          donor['fullName'] ??
+          raw['FullName'] ??
+          raw['fullName'] ??
+          raw['PayerName'] ??
+          raw['payerName'] ??
+          raw['name'] ??
+          raw['Name'] ??
+          '',
     };
   }
 

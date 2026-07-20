@@ -1,11 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../constants/app_colors.dart';
 import '../../config/api_config.dart';
+import '../../services/socket_service.dart';
 import '../../utils/image_url.dart';
-import '../../widgets/portal/campaign_kpi_chart.dart';
 import '../../widgets/portal/kpi_card.dart';
 import '../../widgets/portal/portal_sidebar.dart';
 import '../../widgets/portal/portal_ui.dart';
@@ -25,15 +26,13 @@ class HomeTab extends StatefulWidget {
 }
 
 class _HomeTabState extends State<HomeTab> {
-  bool _loading = true;
-  int _totalUnits = 0;
+  double _todaysPayment = 0;
   int _pendingDonations = 0;
   int _pendingBookings = 0;
   int _liveCampaigns = 0;
-  int _totalAttendees = 0;
-  int _totalCampaignUnits = 0;
-  double _donorGoalHit = 0;
-  double _unitGoalHit = 0;
+  int _totalUnits = 0;
+  String _lowStockType = '-';
+  int _lowStockUnits = 0;
 
   String _orgName = 'Organization';
   String _orgEmail = '';
@@ -43,10 +42,119 @@ class _HomeTabState extends State<HomeTab> {
   String _profileImageUrl = '';
   String _resolvedUserId = '';
 
+  List<Map<String, dynamic>> _inventoryItems = [];
+  StreamSubscription<SocketEvent>? _socketSub;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _socketSub = SocketService.instance.events.listen(_onSocketEvent);
+  }
+
+  @override
+  void dispose() {
+    _socketSub?.cancel();
+    super.dispose();
+  }
+
+  void _onSocketEvent(SocketEvent event) {
+    switch (event.name) {
+      case 'inventoryUpdated':
+        _reloadInventory();
+        break;
+      case 'newDonationOffer':
+      case 'donationStatusUpdated':
+        _reloadDonations();
+        break;
+      case 'bookingApproved':
+      case 'bookingRejected':
+        _reloadBookings();
+        break;
+      case 'newCampaign':
+        _reloadCampaigns();
+        break;
+      case 'paymentReceived':
+        _reloadPayments();
+        break;
+    }
+  }
+
+  Future<void> _reloadInventory() async {
+    try {
+      final items = await ApiConfig.getInventory();
+      var total = 0;
+      String? minType;
+      int minUnits = 999999;
+      for (final item in items) {
+        final units = int.tryParse('${item['units'] ?? item['quantity'] ?? 0}') ?? 0;
+        total += units;
+        if (units < minUnits) {
+          minUnits = units;
+          minType = item['bloodType']?.toString() ?? '-';
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _inventoryItems = items;
+          _totalUnits = total;
+          _lowStockType = minType ?? '-';
+          _lowStockUnits = minUnits == 999999 ? 0 : minUnits;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _reloadDonations() async {
+    try {
+      final donations = await ApiConfig.getDonationRequests();
+      if (mounted) setState(() => _pendingDonations = donations.length);
+    } catch (_) {}
+  }
+
+  Future<void> _reloadBookings() async {
+    try {
+      if (_resolvedUserId.isEmpty) return;
+      final bookings = await ApiConfig.getBookings(_resolvedUserId);
+      final pending = bookings
+          .where((b) =>
+              (b['status'] ?? b['Status'] ?? '').toString().toLowerCase() ==
+              'pending')
+          .length;
+      if (mounted) setState(() => _pendingBookings = pending);
+    } catch (_) {}
+  }
+
+  Future<void> _reloadCampaigns() async {
+    try {
+      final now = DateTime.now();
+      final campaigns = await ApiConfig.getMyCampaigns();
+      final live = campaigns.where((c) {
+        final end = DateTime.tryParse('${c['endDate'] ?? ''}');
+        return end != null && !end.isBefore(now);
+      }).toList();
+      if (mounted) setState(() => _liveCampaigns = live.length);
+    } catch (_) {}
+  }
+
+  Future<void> _reloadPayments() async {
+    try {
+      final payments = await ApiConfig.getPaymentHistory();
+      final today = DateTime.now();
+      double total = 0;
+      for (final p in payments) {
+        final dateStr = p['createdAt']?.toString();
+        final dt = DateTime.tryParse(dateStr ?? '');
+        if (dt != null &&
+            dt.year == today.year &&
+            dt.month == today.month &&
+            dt.day == today.day) {
+          final amt = num.tryParse('${p['amount'] ?? 0}');
+          if (amt != null) total += amt.toDouble();
+        }
+      }
+      if (mounted) setState(() => _todaysPayment = total);
+    } catch (_) {}
   }
 
   Future<void> _loadOrgFromPrefs() async {
@@ -63,7 +171,6 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
     try {
       _resolvedUserId = widget.userId.isNotEmpty
           ? widget.userId
@@ -88,73 +195,15 @@ class _HomeTabState extends State<HomeTab> {
         } catch (_) {}
       }
 
-      final inventory = await ApiConfig.getInventory();
-      final donations = await ApiConfig.getDonationRequests();
-      final campaigns = await ApiConfig.getMyCampaigns();
-      final now = DateTime.now();
+      await _reloadInventory();
+      await _reloadDonations();
+      await _reloadBookings();
+      await _reloadCampaigns();
+      await _reloadPayments();
 
-      var pendingBookings = 0;
-      if (_resolvedUserId.isNotEmpty) {
-        final bookings = await ApiConfig.getBookings(_resolvedUserId);
-        pendingBookings = bookings
-            .where((b) =>
-                (b['status'] ?? b['Status'] ?? '')
-                    .toString()
-                    .toLowerCase() ==
-                'pending')
-            .length;
-      }
-
-      var totalUnits = 0;
-      for (final item in inventory) {
-        totalUnits += int.tryParse(
-              '${item['units'] ?? item['quantity'] ?? 0}',
-            ) ??
-            0;
-      }
-
-      final liveCampaigns = campaigns.where((c) {
-        final end = DateTime.tryParse('${c['endDate'] ?? ''}');
-        return end != null && !end.isBefore(now);
-      }).toList();
-
-      var attendees = 0;
-      var units = 0;
-      var targetAttendees = 0;
-      var targetUnits = 0;
-
-      for (final c in campaigns) {
-        targetAttendees +=
-            int.tryParse('${c['targetAttendees'] ?? 0}') ?? 0;
-        targetUnits += int.tryParse('${c['targetUnits'] ?? 0}') ?? 0;
-        try {
-          final report = await ApiConfig.getCampaignReport(
-            '${c['id'] ?? c['campaignId']}',
-          );
-          attendees += int.tryParse('${report['totalAttendees'] ?? 0}') ?? 0;
-          units += int.tryParse('${report['totalUnits'] ?? 0}') ?? 0;
-        } catch (_) {}
-      }
-
-      if (!mounted) return;
-      setState(() {
-        _totalUnits = totalUnits;
-        _pendingDonations = donations.length;
-        _pendingBookings = pendingBookings;
-        _liveCampaigns = liveCampaigns.length;
-        _totalAttendees = attendees;
-        _totalCampaignUnits = units;
-        _donorGoalHit = targetAttendees > 0
-            ? (attendees / targetAttendees * 100).clamp(0, 100)
-            : 0;
-        _unitGoalHit = targetUnits > 0
-            ? (units / targetUnits * 100).clamp(0, 100)
-            : 0;
-        _loading = false;
-      });
+      if (mounted) setState(() {});
     } catch (e) {
       if (mounted) {
-        setState(() => _loading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
         );
@@ -164,10 +213,6 @@ class _HomeTabState extends State<HomeTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
-    }
-
     return RefreshIndicator(
       onRefresh: _load,
       color: AppColors.primary,
@@ -208,100 +253,319 @@ class _HomeTabState extends State<HomeTab> {
             const SizedBox(height: 18),
             LayoutBuilder(
               builder: (context, constraints) {
-                final crossCount = constraints.maxWidth > 1100
-                    ? 4
-                    : constraints.maxWidth > 800
-                        ? 2
-                        : 1;
-                return GridView.count(
-                  crossAxisCount: crossCount,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 16,
-                  crossAxisSpacing: 16,
-                  childAspectRatio: 2.3,
-                  children: [
-                    KpiCard(
-                      label: 'Total Blood Units',
-                      value: '$_totalUnits',
-                      icon: Icons.water_drop_outlined,
-                      subtitle: 'Across all blood types',
-                    ),
-                    KpiCard(
-                      label: 'Pending Donations',
-                      value: '$_pendingDonations',
-                      icon: Icons.bloodtype_outlined,
-                      accentColor: const Color(0xFFE11D48),
-                    ),
-                    KpiCard(
-                      label: 'Pending Bookings',
-                      value: '$_pendingBookings',
-                      icon: Icons.calendar_today_outlined,
-                      accentColor: const Color(0xFF2563EB),
-                    ),
-                    KpiCard(
-                      label: 'Live Campaigns',
-                      value: '$_liveCampaigns',
-                      icon: Icons.campaign_outlined,
-                      accentColor: const Color(0xFF7C3AED),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 28),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final stacked = constraints.maxWidth < 900;
-                final quickActions = _QuickActionsPanel(
-                  onNavigate: widget.onNavigate,
-                );
-                final kpiPanel = PortalCard(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                if (constraints.maxWidth >= 1050) {
+                  return Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
                     children: [
-                      const PortalSectionHeader(
-                        title: 'Campaign KPI',
-                        subtitle: 'Goal progress and collection breakdown',
+                      SizedBox(
+                        width: (constraints.maxWidth - 48) / 5,
+                        child: KpiCard(
+                          label: "Today's Payment",
+                          value: 'Rs. ${_todaysPayment.toStringAsFixed(0)}',
+                          icon: Icons.payments_rounded,
+                          accentColor: AppColors.success,
+                        ),
                       ),
-                      const SizedBox(height: 20),
-                      CampaignKpiChart(
-                        attendees: _totalAttendees,
-                        unitsCollected: _totalCampaignUnits,
-                        donorGoalHit: _donorGoalHit,
-                        unitGoalHit: _unitGoalHit,
-                        liveCampaigns: _liveCampaigns,
+                      SizedBox(
+                        width: (constraints.maxWidth - 48) / 5,
+                        child: KpiCard(
+                          label: 'Low Stock',
+                          value: '$_lowStockType ($_lowStockUnits)',
+                          icon: Icons.warning_amber_rounded,
+                          accentColor: const Color(0xFFF59E0B),
+                        ),
+                      ),
+                      SizedBox(
+                        width: (constraints.maxWidth - 48) / 5,
+                        child: KpiCard(
+                          label: 'Pending Donations',
+                          value: '$_pendingDonations',
+                          icon: Icons.bloodtype_outlined,
+                          accentColor: const Color(0xFFE11D48),
+                        ),
+                      ),
+                      SizedBox(
+                        width: (constraints.maxWidth - 48) / 5,
+                        child: KpiCard(
+                          label: 'Pending Bookings',
+                          value: '$_pendingBookings',
+                          icon: Icons.calendar_today_outlined,
+                          accentColor: const Color(0xFF2563EB),
+                        ),
+                      ),
+                      SizedBox(
+                        width: (constraints.maxWidth - 48) / 5,
+                        child: KpiCard(
+                          label: 'Live Campaigns',
+                          value: '$_liveCampaigns',
+                          icon: Icons.campaign_outlined,
+                          accentColor: const Color(0xFF7C3AED),
+                        ),
                       ),
                     ],
-                  ),
-                );
-
-                if (stacked) {
+                  );
+                } else if (constraints.maxWidth >= 600) {
                   return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      quickActions,
-                      const SizedBox(height: 20),
-                      kpiPanel,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: KpiCard(
+                              label: "Today's Payment",
+                              value: 'Rs. ${_todaysPayment.toStringAsFixed(0)}',
+                              icon: Icons.payments_rounded,
+                              accentColor: AppColors.success,
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: KpiCard(
+                              label: 'Low Stock',
+                              value: '$_lowStockType ($_lowStockUnits)',
+                              icon: Icons.warning_amber_rounded,
+                              accentColor: const Color(0xFFF59E0B),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: KpiCard(
+                              label: 'Pending Donations',
+                              value: '$_pendingDonations',
+                              icon: Icons.bloodtype_outlined,
+                              accentColor: const Color(0xFFE11D48),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: KpiCard(
+                              label: 'Pending Bookings',
+                              value: '$_pendingBookings',
+                              icon: Icons.calendar_today_outlined,
+                              accentColor: const Color(0xFF2563EB),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: KpiCard(
+                              label: 'Live Campaigns',
+                              value: '$_liveCampaigns',
+                              icon: Icons.campaign_outlined,
+                              accentColor: const Color(0xFF7C3AED),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          const Expanded(child: SizedBox.shrink()),
+                        ],
+                      ),
+                    ],
+                  );
+                } else {
+                  return Column(
+                    children: [
+                      KpiCard(
+                        label: "Today's Payment",
+                        value: 'Rs. ${_todaysPayment.toStringAsFixed(0)}',
+                        icon: Icons.payments_rounded,
+                        accentColor: AppColors.success,
+                      ),
+                      const SizedBox(height: 16),
+                      KpiCard(
+                        label: 'Low Stock',
+                        value: '$_lowStockType ($_lowStockUnits)',
+                        icon: Icons.warning_amber_rounded,
+                        accentColor: const Color(0xFFF59E0B),
+                      ),
+                      const SizedBox(height: 16),
+                      KpiCard(
+                        label: 'Pending Donations',
+                        value: '$_pendingDonations',
+                        icon: Icons.bloodtype_outlined,
+                        accentColor: const Color(0xFFE11D48),
+                      ),
+                      const SizedBox(height: 16),
+                      KpiCard(
+                        label: 'Pending Bookings',
+                        value: '$_pendingBookings',
+                        icon: Icons.calendar_today_outlined,
+                        accentColor: const Color(0xFF2563EB),
+                      ),
+                      const SizedBox(height: 16),
+                      KpiCard(
+                        label: 'Live Campaigns',
+                        value: '$_liveCampaigns',
+                        icon: Icons.campaign_outlined,
+                        accentColor: const Color(0xFF7C3AED),
+                      ),
                     ],
                   );
                 }
+              },
+            ),
+            const SizedBox(height: 28),
+            _BloodInventorySection(items: _inventoryItems),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
-                return IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+class _BloodInventorySection extends StatelessWidget {
+  const _BloodInventorySection({required this.items});
+
+  final List<Map<String, dynamic>> items;
+
+  @override
+  Widget build(BuildContext context) {
+    // Use a plain styled container instead of PortalCard (PortalCard uses
+    // IntrinsicHeight which is incompatible with LayoutBuilder/GridView inside).
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppColors.cardBackground,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.background),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const PortalSectionHeader(
+            title: 'Blood Inventory',
+            subtitle: 'Current stock levels by blood type',
+          ),
+          const SizedBox(height: 20),
+          if (items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(
+                child: Text(
+                  'No inventory records',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ),
+            )
+          else
+            // Use SliverGridDelegateWithMaxCrossAxisExtent — auto-responsive,
+            // no LayoutBuilder needed (avoids IntrinsicHeight conflict).
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 150,
+                crossAxisSpacing: 16,
+                mainAxisSpacing: 16,
+                childAspectRatio: 0.85,
+              ),
+              itemCount: items.length,
+              itemBuilder: (context, index) {
+                final item = items[index];
+                final type = item['bloodType']?.toString() ?? '-';
+                final units = int.tryParse(
+                      '${item['units'] ?? item['quantity'] ?? 0}',
+                    ) ??
+                    0;
+                final color = bloodTypeColor(type);
+
+                const maxCapacity = 100.0;
+                final progress =
+                    (units / maxCapacity * 100).clamp(0, 100).toDouble();
+
+                return Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: color.withValues(alpha: 0.30),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: color.withValues(alpha: 0.06),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Expanded(flex: 2, child: quickActions),
-                      const SizedBox(width: 20),
-                      Expanded(flex: 3, child: kpiPanel),
+                      Expanded(
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            AspectRatio(
+                              aspectRatio: 1,
+                              child: PieChart(
+                                PieChartData(
+                                  sectionsSpace: 0,
+                                  centerSpaceRadius: 30,
+                                  startDegreeOffset: -90,
+                                  sections: [
+                                    PieChartSectionData(
+                                      value:
+                                          progress == 0 ? 0.001 : progress,
+                                      color: color,
+                                      radius: 8,
+                                      showTitle: false,
+                                    ),
+                                    PieChartSectionData(
+                                      value: (100 - progress) == 0
+                                          ? 0.001
+                                          : (100 - progress),
+                                      color: color.withValues(alpha: 0.10),
+                                      radius: 7,
+                                      showTitle: false,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Text(
+                              type,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w900,
+                                color: color,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '$units',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: color,
+                        ),
+                      ),
+                      Text(
+                        'units',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textSecondary
+                              .withValues(alpha: 0.8),
+                        ),
+                      ),
                     ],
                   ),
                 );
               },
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -428,30 +692,6 @@ class _OrgHeroCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (onEditProfile != null)
-                            TextButton.icon(
-                              onPressed: onEditProfile,
-                              icon: const Icon(
-                                Icons.edit_outlined,
-                                size: 16,
-                                color: Colors.white,
-                              ),
-                              label: const Text(
-                                'Profile',
-                                style: TextStyle(color: Colors.white),
-                              ),
-                              style: TextButton.styleFrom(
-                                backgroundColor:
-                                    Colors.white.withValues(alpha: 0.15),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                            ),
                         ],
                       ),
                       const SizedBox(height: 6),
@@ -563,152 +803,6 @@ class _HeroDetail extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _QuickActionsPanel extends StatelessWidget {
-  const _QuickActionsPanel({this.onNavigate});
-
-  final ValueChanged<PortalSection>? onNavigate;
-
-  static const _actions = [
-    _ActionData(
-      label: 'Add Inventory',
-      asset: 'assets/images/add-inventory.svg',
-      color: Color(0xFFD11B31),
-      section: PortalSection.inventory,
-    ),
-    _ActionData(
-      label: 'Donation Requests',
-      asset: 'assets/images/donation.svg',
-      color: Color(0xFFE11D48),
-      section: PortalSection.donations,
-    ),
-    _ActionData(
-      label: 'Appointments',
-      asset: 'assets/images/appointments.svg',
-      color: Color(0xFF2563EB),
-      section: PortalSection.bookings,
-    ),
-    _ActionData(
-      label: 'Campaigns',
-      asset: 'assets/images/camp.svg',
-      color: Color(0xFF7C3AED),
-      section: PortalSection.campaigns,
-    ),
-    _ActionData(
-      label: 'Payments',
-      asset: 'assets/images/payment.svg',
-      color: Color(0xFF059669),
-      section: PortalSection.payments,
-    ),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return PortalCard(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const PortalSectionHeader(
-            title: 'Quick Actions',
-            subtitle: 'Jump to common tasks',
-          ),
-          const SizedBox(height: 18),
-          ..._actions.map((action) {
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _QuickActionTile(
-                label: action.label,
-                asset: action.asset,
-                color: action.color,
-                onTap: () => onNavigate?.call(action.section),
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionData {
-  const _ActionData({
-    required this.label,
-    required this.asset,
-    required this.color,
-    required this.section,
-  });
-
-  final String label;
-  final String asset;
-  final Color color;
-  final PortalSection section;
-}
-
-class _QuickActionTile extends StatelessWidget {
-  const _QuickActionTile({
-    required this.label,
-    required this.asset,
-    required this.color,
-    this.onTap,
-  });
-
-  final String label;
-  final String asset;
-  final Color color;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.cardBackground,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Center(
-                  child: SvgPicture.asset(
-                    asset,
-                    width: 22,
-                    height: 22,
-                    colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-              Icon(
-                Icons.arrow_forward_ios_rounded,
-                size: 14,
-                color: AppColors.textSecondary.withValues(alpha: 0.5),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:fl_chart/fl_chart.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../constants/app_colors.dart';
 import '../../config/api_config.dart';
+import '../../services/socket_service.dart';
 import '../../widgets/portal/inventory_history_dialog.dart';
 import '../../widgets/portal/portal_ui.dart';
 
@@ -18,14 +23,27 @@ class _InventoryTabState extends State<InventoryTab> {
   String? _error;
   List<Map<String, dynamic>> _items = [];
   String _filter = 'All';
+  StreamSubscription<SocketEvent>? _socketSub;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _socketSub = SocketService.instance.events.listen((event) {
+      if (event.name == 'inventoryUpdated') {
+        _load();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _socketSub?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -186,51 +204,57 @@ class _InventoryTabState extends State<InventoryTab> {
           ),
           const SizedBox(height: 20),
           PortalToolbar(
-            leading: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: ['All', ..._bloodTypes].map((type) {
-                  final selected = _filter == type;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilterChip(
-                      label: Text(type),
-                      selected: selected,
-                      onSelected: (_) => setState(() => _filter = type),
-                      selectedColor: AppColors.primary.withValues(alpha: 0.12),
-                      checkmarkColor: AppColors.primary,
-                      labelStyle: TextStyle(
-                        fontWeight:
-                            selected ? FontWeight.w700 : FontWeight.w500,
-                        color: selected
-                            ? AppColors.primary
-                            : AppColors.textSecondary,
-                      ),
-                    ),
-                  );
-                }).toList(),
+            leading: SizedBox(
+              width: 160,
+              child: DropdownButtonFormField<String>(
+                initialValue: _filter,
+                decoration: const InputDecoration(
+                  labelText: 'Blood Type',
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+                items: ['All', ..._bloodTypes]
+                    .map((t) => DropdownMenuItem(value: t, child: Text(t, style: const TextStyle(fontSize: 14))))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _filter = v);
+                },
               ),
             ),
             actions: [
-              OutlinedButton.icon(
-                onPressed: () => InventoryHistoryDialog.show(context),
-                style: portalOutlinedButtonStyle(),
-                icon: const Icon(Icons.history_rounded, size: 18),
-                label: const Text('History'),
+              OutlinedButton(
+                onPressed: () async {
+                  final prefs = await SharedPreferences.getInstance();
+                  final userDataStr = prefs.getString('userData');
+                  String? orgName;
+                  if (userDataStr != null) {
+                    final userData = jsonDecode(userDataStr) as Map<String, dynamic>;
+                    orgName = userData['organizationName']?.toString();
+                  }
+                  if (context.mounted) {
+                    InventoryHistoryDialog.show(context, showExport: true, orgName: orgName);
+                  }
+                },
+                style: OutlinedButton.styleFrom(
+                  side: const BorderSide(color: AppColors.error),
+                  foregroundColor: AppColors.error,
+                  padding: const EdgeInsets.all(12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Icon(Icons.assessment_rounded, size: 18),
               ),
               const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: _load,
-                style: portalOutlinedButtonStyle(),
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('Refresh'),
-              ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
+              ElevatedButton(
                 onPressed: () => _showAddDialog(),
-                style: portalPrimaryButtonStyle(),
-                icon: const Icon(Icons.add_rounded, size: 18),
-                label: const Text('Add Inventory'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.all(12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Icon(Icons.add_rounded, size: 18),
               ),
             ],
           ),
@@ -251,81 +275,121 @@ class _InventoryTabState extends State<InventoryTab> {
                         subtitle: 'Add blood units to get started',
                       )
                     : GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
                         gridDelegate:
                             const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 300,
-                          mainAxisSpacing: 16,
+                          maxCrossAxisExtent: 200,
                           crossAxisSpacing: 16,
-                          childAspectRatio: 1.35,
+                          mainAxisSpacing: 16,
+                          childAspectRatio: 0.9,
                         ),
                         itemCount: _filtered.length,
                         itemBuilder: (context, index) {
                           final item = _filtered[index];
                           final type = item['bloodType']?.toString() ?? '-';
-                          final units =
-                              item['units'] ?? item['quantity'] ?? 0;
+                          final units = int.tryParse(
+                                '${item['units'] ?? item['quantity'] ?? 0}',
+                              ) ??
+                              0;
                           final color = bloodTypeColor(type);
 
-                          return PortalCard(
-                            accentColor: color,
-                            padding: const EdgeInsets.all(18),
+                          const maxCapacity = 100.0;
+                          final progress =
+                              (units / maxCapacity * 100).clamp(0, 100).toDouble();
+
+                          return Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.background,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: color.withValues(alpha: 0.30),
+                                width: 1.5,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: color.withValues(alpha: 0.06),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            padding: const EdgeInsets.all(10),
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 6,
+                                Expanded(
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      AspectRatio(
+                                        aspectRatio: 1,
+                                        child: PieChart(
+                                          PieChartData(
+                                            sectionsSpace: 0,
+                                            centerSpaceRadius: 30,
+                                            startDegreeOffset: -90,
+                                            sections: [
+                                              PieChartSectionData(
+                                                value: progress == 0
+                                                    ? 0.001
+                                                    : progress,
+                                                color: color,
+                                                radius: 8,
+                                                showTitle: false,
+                                              ),
+                                              PieChartSectionData(
+                                                value: (100 - progress) == 0
+                                                    ? 0.001
+                                                    : (100 - progress),
+                                                color:
+                                                    color.withValues(alpha: 0.10),
+                                                radius: 7,
+                                                showTitle: false,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                       ),
-                                      decoration: BoxDecoration(
-                                        color: color.withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
+                                      Text(
                                         type,
                                         style: TextStyle(
-                                          fontWeight: FontWeight.w800,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w900,
                                           color: color,
                                         ),
                                       ),
-                                    ),
-                                    const Spacer(),
-                                    Icon(
-                                      Icons.water_drop,
-                                      color: color.withValues(alpha: 0.5),
-                                      size: 20,
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                                const Spacer(),
+                                const SizedBox(height: 6),
                                 Text(
                                   '$units',
-                                  style: const TextStyle(
-                                    fontSize: 32,
+                                  style: TextStyle(
+                                    fontSize: 18,
                                     fontWeight: FontWeight.w800,
-                                    color: AppColors.textPrimary,
-                                    height: 1,
+                                    color: color,
                                   ),
                                 ),
                                 Text(
-                                  'units available',
+                                  'units',
                                   style: TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
                                     color: AppColors.textSecondary
-                                        .withValues(alpha: 0.9),
+                                        .withValues(alpha: 0.8),
                                   ),
                                 ),
-                                const SizedBox(height: 10),
+                                const SizedBox(height: 4),
                                 Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     _IconAction(
                                       icon: Icons.edit_outlined,
                                       onPressed: () =>
                                           _showAddDialog(editing: item),
                                     ),
-                                    const SizedBox(width: 4),
+                                    const SizedBox(width: 8),
                                     _IconAction(
                                       icon: Icons.delete_outline,
                                       color: AppColors.error,
@@ -356,26 +420,49 @@ class _SummaryStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _SummaryTile(
-            icon: Icons.water_drop_outlined,
-            label: 'Total Units',
-            value: '$totalUnits',
-            color: AppColors.primary,
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: _SummaryTile(
-            icon: Icons.bloodtype_outlined,
-            label: 'Blood Types',
-            value: '$bloodTypes',
-            color: const Color(0xFF2563EB),
-          ),
-        ),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 500) {
+          return Column(
+            children: [
+              _SummaryTile(
+                icon: Icons.water_drop_outlined,
+                label: 'Total Units',
+                value: '$totalUnits',
+                color: AppColors.primary,
+              ),
+              const SizedBox(height: 12),
+              _SummaryTile(
+                icon: Icons.bloodtype_outlined,
+                label: 'Blood Types',
+                value: '$bloodTypes',
+                color: const Color(0xFF2563EB),
+              ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(
+              child: _SummaryTile(
+                icon: Icons.water_drop_outlined,
+                label: 'Total Units',
+                value: '$totalUnits',
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: _SummaryTile(
+                icon: Icons.bloodtype_outlined,
+                label: 'Blood Types',
+                value: '$bloodTypes',
+                color: const Color(0xFF2563EB),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

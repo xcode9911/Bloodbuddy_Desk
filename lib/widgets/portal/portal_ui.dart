@@ -30,23 +30,25 @@ class PortalCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (accentColor != null)
-            Container(
-              width: 4,
-              decoration: BoxDecoration(
-                color: accentColor,
-                borderRadius: const BorderRadius.horizontal(
-                  left: Radius.circular(16),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (accentColor != null)
+              Container(
+                width: 4,
+                decoration: BoxDecoration(
+                  color: accentColor,
+                  borderRadius: const BorderRadius.horizontal(
+                    left: Radius.circular(16),
+                  ),
                 ),
               ),
+            Expanded(
+              child: Padding(padding: padding, child: child),
             ),
-          Expanded(
-            child: Padding(padding: padding, child: child),
-          ),
-        ],
+          ],
+        ),
       ),
     );
 
@@ -111,11 +113,7 @@ class PortalSectionHeader extends StatelessWidget {
 }
 
 class PortalToolbar extends StatelessWidget {
-  const PortalToolbar({
-    super.key,
-    this.leading,
-    required this.actions,
-  });
+  const PortalToolbar({super.key, this.leading, required this.actions});
 
   final Widget? leading;
   final List<Widget> actions;
@@ -252,10 +250,7 @@ class PortalAvatar extends StatelessWidget {
       backgroundColor: color.withValues(alpha: 0.12),
       child: Text(
         initial,
-        style: TextStyle(
-          fontWeight: FontWeight.w700,
-          color: color,
-        ),
+        style: TextStyle(fontWeight: FontWeight.w700, color: color),
       ),
     );
   }
@@ -285,16 +280,16 @@ Color bloodTypeColor(String type) {
 }
 
 ButtonStyle portalPrimaryButtonStyle() => ElevatedButton.styleFrom(
-      backgroundColor: AppColors.primary,
-      foregroundColor: Colors.white,
-      elevation: 0,
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    );
+  backgroundColor: AppColors.primary,
+  foregroundColor: Colors.white,
+  elevation: 0,
+  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+);
 
 ButtonStyle portalOutlinedButtonStyle() => OutlinedButton.styleFrom(
-      foregroundColor: AppColors.textPrimary,
-      side: const BorderSide(color: AppColors.background),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    );
+  foregroundColor: AppColors.textPrimary,
+  side: const BorderSide(color: AppColors.background),
+  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+);

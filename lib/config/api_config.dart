@@ -46,7 +46,10 @@ class ApiConfig {
       '$baseUrl/api/bookings/approve/$requestId';
   static String _rejectBookingUrl(int requestId) =>
       '$baseUrl/api/bookings/reject/$requestId';
+  static String _markPaidBookingUrl(int requestId) =>
+      '$baseUrl/api/bookings/mark-paid/$requestId';
 
+  static const String _organizationsUrl = '$baseUrl/api/organizations';
   static const String _createCampaignUrl = '$baseUrl/api/campaigns/create';
   static const String _myCampaignsUrl = '$baseUrl/api/campaigns/my-campaigns';
   static const String _campaignInvitationsUrl =
@@ -55,6 +58,8 @@ class ApiConfig {
       '$baseUrl/api/campaigns/$id/report';
   static String _respondInvitationUrl(String id) =>
       '$baseUrl/api/campaigns/invitations/$id/respond';
+  static String _campaignAttendeesUrl(String id) =>
+      '$baseUrl/api/campaigns/$id/attendees';
 
   static const String _notificationsUrl = '$baseUrl/api/notifications/all';
   static String _markNotificationReadUrl(String id) =>
@@ -354,11 +359,27 @@ class ApiConfig {
     await _patch(_rejectBookingUrl(requestId));
   }
 
+  static Future<void> markBookingPaid(int requestId) async {
+    await _patch(_markPaidBookingUrl(requestId), body: {'paymentMethod': 'cash'});
+  }
+
+  static Future<List<Map<String, dynamic>>> getOrganizations() async {
+    final data = await _get(_organizationsUrl);
+    final list = data is Map ? (data['organizations'] ?? data['data'] ?? []) : (data is List ? data : []);
+    return List<Map<String, dynamic>>.from(list as List? ?? []);
+  }
+
   // ── Campaigns ─────────────────────────────────────────────────────────────
 
   static Future<List<Map<String, dynamic>>> getMyCampaigns() async {
     final data = await _get(_myCampaignsUrl);
     final list = data is Map ? (data['campaigns'] ?? []) : data;
+    return List<Map<String, dynamic>>.from(list as List? ?? []);
+  }
+
+  static Future<List<Map<String, dynamic>>> getCampaignAttendees(String campaignId) async {
+    final data = await _get(_campaignAttendeesUrl(campaignId));
+    final list = data is Map ? (data['attendees'] ?? data['data'] ?? []) : (data is List ? data : []);
     return List<Map<String, dynamic>>.from(list as List? ?? []);
   }
 
@@ -392,6 +413,8 @@ class ApiConfig {
     double? latitude,
     double? longitude,
     String? posterPath,
+    bool isCollaborative = false,
+    List<int> collaboratorOrganizationIds = const [],
   }) async {
     final token = await _token();
     final request =
@@ -404,8 +427,8 @@ class ApiConfig {
     request.fields['location'] = location;
     request.fields['startDate'] = startDate.toUtc().toIso8601String();
     request.fields['endDate'] = endDate.toUtc().toIso8601String();
-    request.fields['isCollaborativeCampaign'] = 'false';
-    request.fields['collaboratorOrganizationIds'] = '[]';
+    request.fields['isCollaborativeCampaign'] = isCollaborative ? 'true' : 'false';
+    request.fields['collaboratorOrganizationIds'] = jsonEncode(collaboratorOrganizationIds);
     if (targetAttendees != null) {
       request.fields['targetAttendees'] = '$targetAttendees';
     }

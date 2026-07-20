@@ -227,54 +227,120 @@ class _ProfileTabState extends State<ProfileTab> {
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(28),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(28),
-        decoration: BoxDecoration(
-          color: AppColors.cardBackground,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.background),
-        ),
-        child: Column(
-          children: [
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
-                onPressed: _showEditDialog,
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Edit Profile'),
-              ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 800),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(
+              color: AppColors.cardBackground,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.background),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.03),
+                  blurRadius: 20,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-            CircleAvatar(
-              radius: 48,
-              backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-              backgroundImage:
-                  imageUrl.isNotEmpty ? NetworkImage(imageUrl) : null,
-              child: imageUrl.isEmpty
-                  ? const Icon(Icons.business, color: AppColors.primary, size: 40)
-                  : null,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 600;
+                
+                final leftColumn = Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircleAvatar(
+                      radius: 54,
+                      backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                      backgroundImage:
+                          imageUrl.isNotEmpty ? NetworkImage(imageUrl) : null,
+                      child: imageUrl.isEmpty
+                          ? const Icon(Icons.business, color: AppColors.primary, size: 48)
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      org['organizationName']?.toString() ??
+                          _profile['fullName']?.toString() ??
+                          'Organization',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Blood Bank',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary.withValues(alpha: 0.8),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    OutlinedButton.icon(
+                      onPressed: _showEditDialog,
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: const Text('Edit Profile'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      ),
+                    ),
+                  ],
+                );
+                
+                final rightColumn = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _InfoRow(label: 'Email', value: '${_profile['email'] ?? '-'}'),
+                    _InfoRow(label: 'Phone', value: '${_profile['phone'] ?? '-'}'),
+                    _InfoRow(label: 'Location', value: '${org['location'] ?? '-'}'),
+                    _InfoRow(label: 'Contact', value: '${org['contact'] ?? '-'}'),
+                    if (org['latitude'] != null && org['longitude'] != null)
+                      _InfoRow(
+                        label: 'Coordinates',
+                        value: '${org['latitude']}, ${org['longitude']}',
+                      ),
+                  ],
+                );
+                
+                if (isWide) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 240,
+                        child: leftColumn,
+                      ),
+                      const SizedBox(width: 40),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: rightColumn,
+                        ),
+                      ),
+                    ],
+                  );
+                } else {
+                  return Column(
+                    children: [
+                      leftColumn,
+                      const SizedBox(height: 32),
+                      const Divider(height: 1, color: AppColors.background),
+                      const SizedBox(height: 24),
+                      rightColumn,
+                    ],
+                  );
+                }
+              },
             ),
-            const SizedBox(height: 16),
-            Text(
-              org['organizationName']?.toString() ??
-                  _profile['fullName']?.toString() ??
-                  'Organization',
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 24),
-            _InfoRow(label: 'Email', value: '${_profile['email'] ?? '-'}'),
-            _InfoRow(label: 'Phone', value: '${_profile['phone'] ?? '-'}'),
-            _InfoRow(label: 'Location', value: '${org['location'] ?? '-'}'),
-            _InfoRow(label: 'Contact', value: '${org['contact'] ?? '-'}'),
-            if (org['latitude'] != null && org['longitude'] != null)
-              _InfoRow(
-                label: 'Coordinates',
-                value: '${org['latitude']}, ${org['longitude']}',
-              ),
-          ],
+          ),
         ),
       ),
     );
